@@ -16,6 +16,9 @@ fun InstallationCardStep(
     minPercentageOfFreeStorage: String = "40",
     onClickClear: () -> Unit,
     onClickInstall: () -> Unit,
+    onClickAddPartition: () -> Unit,
+    onClickEditPartition: (String) -> Unit,
+    onClickRemovePartition: (String) -> Unit,
     onClickRetryInstallation: () -> Unit,
     onClickUnmountSdCardAndRetry: () -> Unit,
     onClickSetSeLinuxPermissive: () -> Unit,
@@ -34,6 +37,9 @@ fun InstallationCardStep(
                 uiState = uiState,
                 onClickClear = onClickClear,
                 onClickInstall = onClickInstall,
+                onClickAddPartition = onClickAddPartition,
+                onClickEditPartition = onClickEditPartition,
+                onClickRemovePartition = onClickRemovePartition,
             )
         InstallationStep.DSU_ALREADY_INSTALLED ->
             ProgressableCardContent(

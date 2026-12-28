@@ -220,9 +220,24 @@ fun compatibilityText(code: CompatibilityCode): CompatibilityText {
             R.string.compat_issue_zip_no_system_detail,
         )
 
+        CompatibilityCode.ZIP_NO_SUPPORTED_IMAGES -> CompatibilityText(
+            R.string.compat_issue_zip_no_supported_title,
+            R.string.compat_issue_zip_no_supported_detail,
+        )
+
         CompatibilityCode.ZIP_MULTIPLE_PARTITIONS -> CompatibilityText(
             R.string.compat_issue_zip_multiple_title,
             R.string.compat_issue_zip_multiple_detail,
+        )
+
+        CompatibilityCode.PARTIAL_DSU_PARTITIONS -> CompatibilityText(
+            R.string.compat_issue_partial_dsu_title,
+            R.string.compat_issue_partial_dsu_detail,
+        )
+
+        CompatibilityCode.REUSING_HOST_USERDATA -> CompatibilityText(
+            R.string.compat_issue_reuse_host_userdata_title,
+            R.string.compat_issue_reuse_host_userdata_detail,
         )
 
         CompatibilityCode.STORAGE_LOW -> CompatibilityText(

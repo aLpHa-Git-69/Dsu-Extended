@@ -1,12 +1,20 @@
 package com.dsu.extended.preparation
 
 import android.net.Uri
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.IOException
 import java.util.Locale
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Job
 import com.dsu.extended.core.StorageManager
 import com.dsu.extended.model.DSUConstants
 import com.dsu.extended.model.DSUInstallationSource
+import com.dsu.extended.model.DsuPartitionSpec
+import com.dsu.extended.model.ImagePartition
+import com.dsu.extended.model.SelectedPartitionImage
 import com.dsu.extended.model.Session
 
 class Preparation(
@@ -21,6 +29,7 @@ class Preparation(
 
     private val userSelectedImageSize = session.userSelection.userSelectedImageSize
     private val userSelectedFileUri = session.userSelection.selectedFileUri
+    private val selectedPartitions = session.userSelection.selectedPartitions
 
     override suspend fun invoke() {
         if (session.preferences.useBuiltinInstaller && session.isRoot()) {
@@ -31,26 +40,30 @@ class Preparation(
     }
 
     private suspend fun prepareRooted() {
-        val ext = getExtension(userSelectedFileUri)
-        val source: DSUInstallationSource = when (ext) {
-            "img" -> {
-                DSUInstallationSource.SingleSystemImage(
-                    userSelectedFileUri,
-                    storageManager.getFilesizeFromUri(userSelectedFileUri),
-                )
-            }
+        val source: DSUInstallationSource = if (selectedPartitions.isNotEmpty()) {
+            prepareRootedPartitions(selectedPartitions)
+        } else {
+            val ext = getExtension(userSelectedFileUri)
+            when (ext) {
+                "img" -> {
+                    DSUInstallationSource.SingleSystemImage(
+                        userSelectedFileUri,
+                        storageManager.getFilesizeFromUri(userSelectedFileUri),
+                    )
+                }
 
-            "xz", "gz", "gzip" -> {
-                val result = extractFile(userSelectedFileUri)
-                DSUInstallationSource.SingleSystemImage(result.first, result.second)
-            }
+                "xz", "gz", "gzip" -> {
+                    val result = extractFile(userSelectedFileUri)
+                    DSUInstallationSource.SingleSystemImage(result.first, result.second)
+                }
 
-            "zip" -> {
-                DSUInstallationSource.DsuPackage(userSelectedFileUri)
-            }
+                "zip" -> {
+                    DSUInstallationSource.DsuPackage(userSelectedFileUri)
+                }
 
-            else -> {
-                throw IOException("Unsupported file type: .$ext")
+                else -> {
+                    throw IOException("Unsupported file type: .$ext")
+                }
             }
         }
         if (!job.isCancelled) {
@@ -60,25 +73,74 @@ class Preparation(
         }
     }
 
+    private fun prepareRootedPartitions(partitions: List<SelectedPartitionImage>): DSUInstallationSource {
+        if (partitions.size == 1 && partitions.first().partitionName.equals("system", ignoreCase = true)) {
+            val item = partitions.first()
+            val ext = getExtension(item.uri, item.fileName)
+            return when (ext) {
+                "img" -> DSUInstallationSource.SingleSystemImage(
+                    item.uri,
+                    storageManager.getFilesizeFromUri(item.uri),
+                )
+
+                "xz", "gz", "gzip" -> {
+                    val result = extractFile(item.uri, "system")
+                    DSUInstallationSource.SingleSystemImage(result.first, result.second)
+                }
+
+                else -> throw IOException("Unsupported file type: .$ext")
+            }
+        }
+
+        val prepared = mutableListOf<ImagePartition>()
+        for (item in partitions) {
+            if (job.isCancelled) break
+            val partitionName = DsuPartitionSpec.normalizePartitionName(item.partitionName)
+            if (!DsuPartitionSpec.isSupportedPartitionName(partitionName)) {
+                throw IOException("Unsupported DSU partition: ${item.partitionName}")
+            }
+            val ext = getExtension(item.uri, item.fileName)
+            val (imgUri, imgSize) = when (ext) {
+                "img" -> item.uri to storageManager.getFilesizeFromUri(item.uri)
+                "xz", "gz", "gzip" -> extractFile(item.uri, partitionName)
+                else -> throw IOException("Unsupported file type: .$ext")
+            }
+            prepared += ImagePartition(
+                partitionName = partitionName,
+                uri = imgUri,
+                fileSize = imgSize,
+            )
+        }
+        return DSUInstallationSource.MultipleImages(prepared)
+    }
+
     private suspend fun prepareForDSU() {
         storageManager.cleanWorkspaceFolder(true)
-        val fileExtension = getExtension(userSelectedFileUri)
-        val preparedFilePair =
-            when (fileExtension) {
-                "xz" -> prepareXz(userSelectedFileUri)
-                "img" -> prepareImage(userSelectedFileUri)
-                "gz", "gzip" -> prepareGz(userSelectedFileUri)
-                "zip" -> prepareZip(userSelectedFileUri)
-                else -> throw IOException("Unsupported file type: .$fileExtension")
-            }
 
-        val preparedUri = preparedFilePair.first
-        val preparedFileSize = preparedFilePair.second
-
-        val source = if (fileExtension == "zip") {
-            DSUInstallationSource.DsuPackage(preparedUri)
+        val source: DSUInstallationSource = if (session.userSelection.isCustomPartitionSelection()) {
+            val zipUri = packPartitionsIntoStoredZip(selectedPartitions)
+            DSUInstallationSource.DsuPackage(zipUri)
         } else {
-            DSUInstallationSource.SingleSystemImage(preparedUri, preparedFileSize)
+            val singleUri = selectedPartitions.firstOrNull()?.uri ?: userSelectedFileUri
+            val singleName = selectedPartitions.firstOrNull()?.fileName
+            val fileExtension = getExtension(singleUri, singleName)
+            val preparedFilePair =
+                when (fileExtension) {
+                    "xz" -> prepareXz(singleUri)
+                    "img" -> prepareImage(singleUri)
+                    "gz", "gzip" -> prepareGz(singleUri)
+                    "zip" -> prepareZip(singleUri)
+                    else -> throw IOException("Unsupported file type: .$fileExtension")
+                }
+
+            val preparedUri = preparedFilePair.first
+            val preparedFileSize = preparedFilePair.second
+
+            if (fileExtension == "zip") {
+                DSUInstallationSource.DsuPackage(preparedUri)
+            } else {
+                DSUInstallationSource.SingleSystemImage(preparedUri, preparedFileSize)
+            }
         }
 
         onStepUpdate(InstallationStep.WAITING_USER_CONFIRMATION)
@@ -90,6 +152,76 @@ class Preparation(
         } else {
             onCanceled()
         }
+    }
+
+    /**
+     * Packages one or more non-system / multi-partition images into a STORED
+     * ZIP archive (`<partition>.img` entries with exact size and CRC32 in the
+     * local header), which AOSP's DynamicSystemInstallationService requires.
+     */
+    private fun packPartitionsIntoStoredZip(partitions: List<SelectedPartitionImage>): Uri {
+        val rawEntries = mutableListOf<Pair<String, Uri>>()
+        for (item in partitions) {
+            if (job.isCancelled) break
+            val partitionName = DsuPartitionSpec.normalizePartitionName(item.partitionName)
+            if (!DsuPartitionSpec.isSupportedPartitionName(partitionName)) {
+                throw IOException("Unsupported DSU partition: ${item.partitionName}")
+            }
+            val ext = getExtension(item.uri, item.fileName)
+            val rawUri = when (ext) {
+                "img" -> item.uri
+                "xz", "gz", "gzip" -> extractFile(item.uri, partitionName).first
+                else -> throw IOException("Unsupported file type: .$ext")
+            }
+            rawEntries += "$partitionName.img" to rawUri
+        }
+
+        onStepUpdate(InstallationStep.COMPRESSING_TO_GZ)
+        val zipFile = storageManager.createDocumentFile("dsu_partitions.zip")
+        val totalBytes = rawEntries.sumOf { (_, uri) -> storageManager.getFilesizeFromUri(uri).coerceAtLeast(0L) }
+        var writtenTotal = 0L
+        val buffer = ByteArray(ZIP_BUFFER_BYTES)
+
+        ZipOutputStream(BufferedOutputStream(storageManager.openOutputStream(zipFile.uri), ZIP_BUFFER_BYTES)).use { zos ->
+            for ((entryName, uri) in rawEntries) {
+                if (job.isCancelled) break
+                val (size, crcValue) = computeSizeAndCrc(uri, buffer)
+                val entry = ZipEntry(entryName).apply {
+                    method = ZipEntry.STORED
+                    this.size = size
+                    compressedSize = size
+                    crc = crcValue
+                }
+                zos.putNextEntry(entry)
+                BufferedInputStream(storageManager.openInputStream(uri), ZIP_BUFFER_BYTES).use { input ->
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1 && !job.isCancelled) {
+                        if (read == 0) continue
+                        zos.write(buffer, 0, read)
+                        writtenTotal += read.toLong()
+                        if (totalBytes > 0L) {
+                            onPreparationProgressUpdate((writtenTotal.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f))
+                        }
+                    }
+                }
+                zos.closeEntry()
+            }
+        }
+        return zipFile.uri
+    }
+
+    private fun computeSizeAndCrc(uri: Uri, buffer: ByteArray): Pair<Long, Long> {
+        val crc = CRC32()
+        var size = 0L
+        BufferedInputStream(storageManager.openInputStream(uri), ZIP_BUFFER_BYTES).use { input ->
+            var read: Int
+            while (input.read(buffer).also { read = it } != -1 && !job.isCancelled) {
+                if (read == 0) continue
+                crc.update(buffer, 0, read)
+                size += read.toLong()
+            }
+        }
+        return size to crc.value
     }
 
     private fun prepareZip(zipFile: Uri): Pair<Uri, Long> {
@@ -205,13 +337,15 @@ class Preparation(
             .substringBeforeLast(".")
     }
 
-    private fun getExtension(uri: Uri): String {
-        return storageManager.getFilenameFromUri(uri)
+    private fun getExtension(uri: Uri, explicitName: String? = null): String {
+        val name = explicitName?.takeIf { it.isNotBlank() } ?: storageManager.getFilenameFromUri(uri)
+        return name
             .substringAfterLast(".", "")
             .lowercase(Locale.ROOT)
     }
 
     private companion object {
         const val FAST_GZIP_SIZE_LIMIT_BYTES = 3L * 1024L * 1024L * 1024L
+        const val ZIP_BUFFER_BYTES = 256 * 1024
     }
 }

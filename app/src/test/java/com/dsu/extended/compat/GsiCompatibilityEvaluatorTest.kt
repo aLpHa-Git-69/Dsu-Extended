@@ -154,10 +154,54 @@ class GsiCompatibilityEvaluatorTest {
     }
 
     @Test
-    fun zipWithOnlyVendorImageIsIncompatible() {
+    fun zipWithOnlyVendorImageIsAllowedAsPartialDsu() {
         val image = zipFacts("vendor.img")
         val report = GsiCompatibilityEvaluator().evaluate(image, device, 0)
-        assertTrue(report.blockers.any { it.code == CompatibilityCode.ZIP_NO_SYSTEM_IMAGE })
+        assertTrue(report.blockers.isEmpty())
+        assertTrue(report.findings.any { it.code == CompatibilityCode.PARTIAL_DSU_PARTITIONS })
+    }
+
+    @Test
+    fun zipWithOnlyUnsupportedBootImageIsIncompatible() {
+        val image = zipFacts("boot.img")
+        val report = GsiCompatibilityEvaluator().evaluate(image, device, 0)
+        assertTrue(report.blockers.any { it.code == CompatibilityCode.ZIP_NO_SUPPORTED_IMAGES })
+    }
+
+    @Test
+    fun nonSystemPartitionKeepsCurrentSystemWithoutFalseGsiWarnings() {
+        val vendorFacts = GsiFacts(
+            container = ImageContainer.RAW,
+            fileSystem = ImageFileSystem.EXT4,
+            rawSizeBytes = 1024L * 1024L * 1024L,
+            storedSizeBytes = 1024L * 1024L * 1024L,
+            declaredRawSizeBytes = 1024L * 1024L * 1024L,
+            targetPartitions = listOf("vendor"),
+        )
+        val report = GsiCompatibilityEvaluator().evaluate(vendorFacts, device, 2L * 1024L * 1024L * 1024L)
+        assertEquals(CompatibilityLevel.COMPATIBLE, report.level)
+        assertTrue(report.blockers.isEmpty())
+        assertTrue(report.warnings.isEmpty())
+        assertTrue(report.findings.any { it.code == CompatibilityCode.PARTIAL_DSU_PARTITIONS })
+    }
+
+    @Test
+    fun reuseHostUserdataWarnsAndExcludesUserdataFromRequiredStorage() {
+        val vendorFacts = GsiFacts(
+            container = ImageContainer.RAW,
+            fileSystem = ImageFileSystem.EXT4,
+            rawSizeBytes = 1024L * 1024L * 1024L,
+            storedSizeBytes = 1024L * 1024L * 1024L,
+            declaredRawSizeBytes = 1024L * 1024L * 1024L,
+            targetPartitions = listOf("vendor"),
+            reuseHostUserdata = true,
+        )
+        val userdataBytes = 8L * 1024L * 1024L * 1024L
+        val report = GsiCompatibilityEvaluator().evaluate(vendorFacts, device, userdataBytes)
+        assertTrue(report.blockers.isEmpty())
+        assertTrue(report.warnings.any { it.code == CompatibilityCode.REUSING_HOST_USERDATA })
+        assertEquals(DataSafety.LIMITED, report.dataSafety)
+        assertTrue(report.requiredStorageBytes < userdataBytes)
     }
 
     @Test

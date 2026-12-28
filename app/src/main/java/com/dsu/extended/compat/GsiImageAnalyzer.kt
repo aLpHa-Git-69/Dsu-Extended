@@ -1,12 +1,14 @@
 package com.dsu.extended.compat
 
 import java.io.BufferedInputStream
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
 import org.tukaani.xz.XZInputStream
+import com.dsu.extended.model.DsuPartitionSpec
 
 /**
  * Reads enough of a GSI to make a useful compatibility decision: container,
@@ -268,6 +270,9 @@ class GsiImageAnalyzer {
         onProgress: (Float) -> Unit,
     ): GsiFacts {
         val images = mutableListOf<String>()
+        val supportedPartitions = mutableListOf<String>()
+        var systemFacts: GsiFacts? = null
+        var firstSupportedFacts: GsiFacts? = null
 
         ZipInputStream(BufferedInputStream(input.openStream(), BUFFER_BYTES)).use { zip ->
             while (true) {
@@ -277,21 +282,45 @@ class GsiImageAnalyzer {
                 if (!entry.isDirectory && entry.name.endsWith(".img")) {
                     images += entry.name
                     val partition = entry.name.substringAfterLast('/').dropLast(IMAGE_SUFFIX_LENGTH)
-                    if (partition == "system") {
-                        val facts = analyzeLogicalStream(
-                            stream = zip,
-                            container = ImageContainer.ZIP,
-                            input = input,
-                            expectedRawSize = entry.size.takeIf { it > 0L } ?: input.declaredRawSize,
-                            isCancelled = isCancelled,
-                            budget = budget,
-                            onProgress = onProgress,
-                        )
-                        return facts.copy(zipImages = images)
+                    val normalized = DsuPartitionSpec.normalizePartitionName(partition)
+                    if (DsuPartitionSpec.isSupportedPartitionName(normalized)) {
+                        supportedPartitions += normalized
+                        val entryStream = object : FilterInputStream(zip) {
+                            override fun close() = Unit
+                        }
+                        if (normalized == "system" && systemFacts == null) {
+                            systemFacts = analyzeLogicalStream(
+                                stream = entryStream,
+                                container = ImageContainer.ZIP,
+                                input = input,
+                                expectedRawSize = entry.size.takeIf { it > 0L } ?: input.declaredRawSize,
+                                isCancelled = isCancelled,
+                                budget = budget,
+                                onProgress = onProgress,
+                            )
+                        } else if (firstSupportedFacts == null && systemFacts == null) {
+                            firstSupportedFacts = analyzeLogicalStream(
+                                stream = entryStream,
+                                container = ImageContainer.ZIP,
+                                input = input,
+                                expectedRawSize = entry.size.takeIf { it > 0L } ?: input.declaredRawSize,
+                                isCancelled = isCancelled,
+                                budget = budget,
+                                onProgress = onProgress,
+                            )
+                        }
                     }
                 }
                 zip.closeEntry()
             }
+        }
+
+        val chosen = systemFacts ?: firstSupportedFacts
+        if (chosen != null) {
+            return chosen.copy(
+                zipImages = images,
+                targetPartitions = supportedPartitions.distinct().ifEmpty { listOf("system") },
+            )
         }
 
         return GsiFacts(
@@ -299,6 +328,7 @@ class GsiImageAnalyzer {
             storedSizeBytes = input.storedSize,
             declaredRawSizeBytes = input.declaredRawSize,
             zipImages = images,
+            targetPartitions = supportedPartitions.distinct(),
         )
     }
 

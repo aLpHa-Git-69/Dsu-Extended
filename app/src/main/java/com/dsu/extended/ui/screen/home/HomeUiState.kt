@@ -3,6 +3,7 @@ package com.dsu.extended.ui.screen.home
 import com.dsu.extended.compat.GsiCompatibilityReport
 import com.dsu.extended.core.DsuBootConfirmation
 import com.dsu.extended.model.DiagnosticReport
+import com.dsu.extended.model.SelectedPartitionImage
 import com.dsu.extended.preparation.InstallationStep
 
 data class InstallationCardState(
@@ -15,6 +16,8 @@ data class InstallationCardState(
     val isProgressBarIndeterminate: Boolean = false,
     val installationProgress: Float = 0F,
     val currentPartitionText: String = "",
+    val selectedPartitions: List<SelectedPartitionImage> = emptyList(),
+    val isZipSelected: Boolean = false,
     // NEW: Diagnostic information
     val diagnosticReport: DiagnosticReport? = null,
     val estimatedTimeRemaining: String = "",
@@ -25,6 +28,8 @@ data class UserDataCardState(
     val isError: Boolean = false,
     val text: String = "",
     val maximumAllowed: Int = 0,
+    val reuseHostUserdata: Boolean = false,
+    val canReuseHostUserdata: Boolean = false,
 )
 
 data class ImageSizeCardState(
@@ -52,6 +57,7 @@ enum class SheetDisplayState {
     DISCARD_DSU,
     VIEW_LOGS,
     COMPATIBILITY,
+    EDIT_PARTITION_TARGET,
 
     // NEW: Additional sheets
 }
@@ -62,6 +68,7 @@ data class HomeUiState(
     val imageSizeCard: ImageSizeCardState = ImageSizeCardState(),
     val additionalCard: AdditionalCardState = AdditionalCardState.NONE,
     val sheetDisplay: SheetDisplayState = SheetDisplayState.NONE,
+    val editingPartition: SelectedPartitionImage? = null,
     val installationLogs: String = "",
     val passedInitialChecks: Boolean = false,
     val shouldKeepScreenOn: Boolean = false,

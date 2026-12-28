@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import com.dsu.extended.IPartitionTransferListener
 import com.dsu.extended.R
 import com.dsu.extended.core.BaseViewModel
+import com.dsu.extended.model.DsuPartitionSpec
 import com.dsu.extended.model.Session
 import com.dsu.extended.service.PrivilegedProvider
 import com.dsu.extended.util.OperationMode
@@ -149,12 +150,14 @@ class PartitionsViewModel @Inject constructor(
 
     fun onImagePickedForAdd(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
-            val name = queryDisplayName(uri)?.removeSuffix(".img") ?: return@launch
+            val rawName = queryDisplayName(uri) ?: "vendor"
+            val suggestedName = DsuPartitionSpec.toGsiBackingImageName(rawName)
+                .ifBlank { "vendor_gsi" }
             val prefix = defaultPrefix() ?: return@launch
             _uiState.update {
                 it.copy(
                     sheet = PartitionsSheetState.ADD_IMAGE,
-                    pendingAdd = PendingAddImage(prefix, name, uri),
+                    pendingAdd = PendingAddImage(prefix, suggestedName, uri),
                 )
             }
         }

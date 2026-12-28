@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -35,8 +37,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dsu.extended.R
+import com.dsu.extended.model.DsuPartitionSpec
 import com.dsu.extended.ui.components.AppScaffold
 import com.dsu.extended.ui.components.CardBox
 import com.dsu.extended.ui.components.CardTitle
@@ -435,12 +440,15 @@ private fun formatGb(bytes: Long): String {
     return String.format(Locale.US, "%.2f GB", bytes / 1024.0 / 1024.0 / 1024.0)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddImageSheet(
     uiState: PartitionsUiState,
     viewModel: PartitionsViewModel,
 ) {
     var readOnly by rememberSaveable { mutableStateOf(true) }
+    val pendingName = uiState.pendingAdd?.name.orEmpty()
+    val hasGsiSuffix = DsuPartitionSpec.isGsiBackingImageName(pendingName)
     DialogLikeBottomSheet(
         icon = Icons.Rounded.Add,
         title = stringResource(id = R.string.partitions_add_title),
@@ -450,13 +458,60 @@ private fun AddImageSheet(
         onClickConfirm = { viewModel.confirmAddImage(readOnly) },
         onClickCancel = { viewModel.dismissSheet() },
         content = {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = stringResource(id = R.string.partitions_readonly))
-                Switch(checked = readOnly, onCheckedChange = { readOnly = it })
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    DsuPartitionSpec.KNOWN_PARTITIONS.forEach { part ->
+                        val gsiName = "$part${DsuPartitionSpec.GSI_POSTFIX}"
+                        FilterChip(
+                            selected = pendingName == gsiName,
+                            onClick = { viewModel.onPendingAddNameChange(gsiName) },
+                            label = {
+                                Text(
+                                    text = gsiName,
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            },
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = pendingName,
+                    onValueChange = { viewModel.onPendingAddNameChange(it) },
+                    singleLine = true,
+                    label = { Text(stringResource(id = R.string.partitions_add_name_label)) },
+                    supportingText = {
+                        Text(
+                            text = stringResource(
+                                id = if (hasGsiSuffix) {
+                                    R.string.partitions_add_gsi_hint
+                                } else {
+                                    R.string.partitions_add_missing_gsi_warning
+                                },
+                            ),
+                            color = if (hasGsiSuffix) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(text = stringResource(id = R.string.partitions_readonly))
+                    Switch(checked = readOnly, onCheckedChange = { readOnly = it })
+                }
             }
         },
     )

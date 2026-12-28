@@ -4,11 +4,16 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -26,17 +31,18 @@ fun UserdataCard(
     modifier: Modifier = Modifier,
     onValueChange: (String) -> Unit,
     onCheckedChange: (Boolean) -> Unit = {},
+    onToggleReuseHostUserdata: () -> Unit = {},
 ) {
     CardBox(
         modifier = modifier,
         cardTitle = stringResource(id = R.string.userdata_size),
         addToggle = true,
-        isToggleEnabled = !isEnabled,
-        isToggleChecked = uiState.isSelected,
+        isToggleEnabled = !isEnabled && !uiState.reuseHostUserdata,
+        isToggleChecked = uiState.isSelected && !uiState.reuseHostUserdata,
         onCheckedChange = onCheckedChange,
     ) {
         AnimatedVisibility(
-            visible = uiState.isSelected,
+            visible = uiState.isSelected && !uiState.reuseHostUserdata,
             enter = expandVertically(),
             exit = shrinkVertically(),
         ) {
@@ -62,6 +68,46 @@ fun UserdataCard(
                         fontSize = 14.sp,
                     )
                 }
+            }
+        }
+
+        if (uiState.canReuseHostUserdata) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(id = R.string.reuse_host_userdata_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(id = R.string.reuse_host_userdata_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(modifier = Modifier.padding(4.dp))
+                Switch(
+                    checked = uiState.reuseHostUserdata,
+                    onCheckedChange = { onToggleReuseHostUserdata() },
+                    enabled = !isEnabled,
+                )
+            }
+            AnimatedVisibility(
+                visible = uiState.reuseHostUserdata,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                Text(
+                    text = stringResource(id = R.string.reuse_host_userdata_warning),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
     }

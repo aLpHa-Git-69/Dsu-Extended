@@ -615,4 +615,32 @@
     <string name="compat_finding_counts">Blocking issues %1$d · Warnings %2$d</string>
     <string name="compat_issue_dynamic_unknown_title">Dynamic partition support unverified</string>
     <string name="compat_issue_dynamic_unknown_detail">The device did not report whether it supports dynamic partitions.</string>
+
+    <!-- Multi-partition DSU & host userdata options -->
+    <string name="add_partition_image">Add another partition</string>
+    <string name="remove_partition_image">Remove partition</string>
+    <string name="partial_dsu_keep_system_hint">Current /system will be kept. DSU will override: %1$s</string>
+    <string name="partition_target_title">Target DSU partition</string>
+    <string name="partition_target_description">Choose which partition %1$s will override during DSU boot. Leave system unselected to test partitions like /vendor on your current system.</string>
+    <string name="partition_target_custom_label">Partition name</string>
+    <string name="partition_target_invalid">Enter a supported dynamic partition name (raw partitions like boot, dtbo, vbmeta, or super cannot be loaded by DSU).</string>
+    <string name="partition_target_duplicate">%1$s is already assigned to another selected image.</string>
+    <string name="partition_target_hint">Will mount as %1$s during DSU boot.</string>
+    <string name="reuse_host_userdata_title">Reuse current /data (Advanced)</string>
+    <string name="reuse_host_userdata_subtitle">Skip creating an isolated userdata_gsi image (Root built-in installer only)</string>
+    <string name="reuse_host_userdata_warning">Warning: DSU will mount your real /data partition. A mismatched vendor or SELinux policy may break decryption or apps. Back up important data first.</string>
+    <string name="confirm_base_system_label">Base system</string>
+    <string name="confirm_base_system_kept">Keeping current /system</string>
+    <string name="confirm_reuse_host_userdata">Reusing host /data (Advanced)</string>
+    <string name="compat_issue_zip_no_supported_title">No supported partition images in package</string>
+    <string name="compat_issue_zip_no_supported_detail">The ZIP package does not contain any supported dynamic partition images (such as system.img, vendor.img, product.img, or system_ext.img).</string>
+    <string name="compat_issue_partial_dsu_title">Partial DSU (keeping current /system)</string>
+    <string name="compat_issue_partial_dsu_detail">DSU will only override %1$s and boot using your device\'s current /system partition. Make sure vbmeta verity/verification is disabled for custom partitions.</string>
+    <string name="compat_issue_reuse_host_userdata_title">Reusing host /data partition</string>
+    <string name="compat_issue_reuse_host_userdata_detail">No isolated userdata_gsi will be created. DSU will mount your real /data partition directly—back up important data before booting.</string>
+    <string name="compat_data_reused_title">Host /data will be mounted directly</string>
+    <string name="compat_data_reused_body">You enabled reusing host /data. DSU will not create a separate userdata_gsi image; changes made while booted in DSU will affect your real /data partition.</string>
+    <string name="partitions_add_name_label">Backing image name</string>
+    <string name="partitions_add_gsi_hint">Android first_stage_mount only mounts backing images ending with _gsi (for example vendor_gsi for /vendor).</string>
+    <string name="partitions_add_missing_gsi_warning">Name does not end with _gsi — Android DSU will ignore this image at boot unless it ends with _gsi.</string>
 </resources>

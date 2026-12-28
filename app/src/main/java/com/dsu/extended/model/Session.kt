@@ -15,6 +15,8 @@ class UserSelection(
     var userSelectedImageSize: Long = DSUConstants.DEFAULT_IMAGE_SIZE,
     var selectedFileUri: Uri = Uri.EMPTY,
     var selectedFileName: String = "",
+    var selectedPartitions: List<SelectedPartitionImage> = emptyList(),
+    var reuseHostUserdata: Boolean = false,
 ) {
 
     fun getUserDataSizeAsGB(): String = "${(this.userSelectedUserdata / 1024L / 1024L / 1024L)}"
@@ -25,6 +27,33 @@ class UserSelection(
 
     fun setImageSize(size: String) {
         userSelectedImageSize = parseImageSizeBytes(size)
+    }
+
+    fun isZipSelection(): Boolean {
+        return selectedPartitions.isEmpty() &&
+            selectedFileName.substringAfterLast(".", "").equals("zip", ignoreCase = true)
+    }
+
+    fun isCustomPartitionSelection(): Boolean {
+        if (selectedPartitions.isEmpty()) return false
+        return selectedPartitions.size > 1 ||
+            !selectedPartitions.first().partitionName.equals("system", ignoreCase = true)
+    }
+
+    fun hasSystemPartition(): Boolean {
+        if (selectedPartitions.isEmpty()) return true
+        return selectedPartitions.any { it.partitionName.equals("system", ignoreCase = true) }
+    }
+
+    fun summaryLabel(): String {
+        if (selectedPartitions.isEmpty()) return selectedFileName
+        return selectedPartitions.joinToString("\n") { "${it.fileName} -> /${it.partitionName}" }
+    }
+
+    fun clearSelection() {
+        selectedFileUri = Uri.EMPTY
+        selectedFileName = ""
+        selectedPartitions = emptyList()
     }
 
     companion object {
@@ -58,7 +87,9 @@ class UserSelection(
         return "UserSelection(userSelectedUserdata=$userSelectedUserdata, " +
             "userSelectedImageSize=$userSelectedImageSize, " +
             "selectedFileUri=$selectedFileUri, " +
-            "selectedFileName=$selectedFileName)"
+            "selectedFileName=$selectedFileName, " +
+            "selectedPartitions=${selectedPartitions.map { "${it.partitionName}:${it.fileName}" }}, " +
+            "reuseHostUserdata=$reuseHostUserdata)"
     }
 }
 

@@ -22,6 +22,8 @@ fun ConfirmInstallationSheet(
     filename: String,
     userdata: String,
     fileSize: Long,
+    reuseHostUserdata: Boolean = false,
+    keepsCurrentSystem: Boolean = false,
     onClickConfirm: () -> Unit,
     onClickCancel: () -> Unit,
 ) {
@@ -37,11 +39,27 @@ fun ConfirmInstallationSheet(
                 text = filename,
                 textColor = MaterialTheme.colorScheme.onBackground,
             )
+            if (keepsCurrentSystem) {
+                DialogItem(
+                    icon = Icons.Rounded.InstallMobile,
+                    title = "${stringResource(id = R.string.confirm_base_system_label)}:",
+                    text = stringResource(id = R.string.confirm_base_system_kept),
+                    textColor = MaterialTheme.colorScheme.primary,
+                )
+            }
             DialogItem(
                 icon = Icons.Rounded.Storage,
                 title = "${stringResource(id = R.string.userdata_size)}:",
-                text = "${userdata}GB",
-                textColor = MaterialTheme.colorScheme.onBackground,
+                text = if (reuseHostUserdata) {
+                    stringResource(id = R.string.confirm_reuse_host_userdata)
+                } else {
+                    "${userdata}GB"
+                },
+                textColor = if (reuseHostUserdata) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
             )
             if (fileSize != DSUConstants.DEFAULT_IMAGE_SIZE) {
                 DialogItem(

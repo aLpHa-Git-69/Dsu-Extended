@@ -73,6 +73,7 @@ import com.dsu.extended.ui.sdialogs.ConfirmInstallationSheet
 import com.dsu.extended.ui.sdialogs.DiscardDSUSheet
 import com.dsu.extended.ui.sdialogs.GsiCompatibilitySheet
 import com.dsu.extended.ui.sdialogs.ImageSizeWarningSheet
+import com.dsu.extended.ui.sdialogs.PartitionTargetSheet
 import com.dsu.extended.ui.sdialogs.ViewLogsBottomSheet
 import com.dsu.extended.ui.util.KeepScreenOn
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -188,6 +189,9 @@ fun Home(
                     onClickRetryInstallation = { homeViewModel.onClickRetryInstallation() },
                     onClickClear = { homeViewModel.resetInstallationCard() },
                     onSelectFileSuccess = { homeViewModel.onFileSelectionResult(it) },
+                    onAddPartitionFileSuccess = { homeViewModel.onAddPartitionFileResult(it) },
+                    onClickEditPartition = { homeViewModel.onOpenPartitionTargetEditor(it) },
+                    onClickRemovePartition = { homeViewModel.onRemovePartitionImage(it) },
                     onClickCancelInstallation = { homeViewModel.onClickCancel() },
                     onClickDiscardInstalledGsiAndInstall = { homeViewModel.onClickDiscardGsiAndStartInstallation() },
                     onClickDiscardDsu = { homeViewModel.showDiscardSheet() },
@@ -202,6 +206,7 @@ fun Home(
                     uiState = uiState.userDataCard,
                     onCheckedChange = { homeViewModel.onCheckUserdataCard() },
                     onValueChange = { homeViewModel.updateUserdataSize(it) },
+                    onToggleReuseHostUserdata = { homeViewModel.onToggleReuseHostUserdata() },
                 )
                 ImageSizeCard(
                     isEnabled = uiState.isInstalling(),
@@ -223,6 +228,8 @@ fun Home(
                 filename = homeViewModel.obtainSelectedFilename(),
                 userdata = homeViewModel.session.userSelection.getUserDataSizeAsGB(),
                 fileSize = homeViewModel.session.userSelection.userSelectedImageSize,
+                reuseHostUserdata = homeViewModel.session.userSelection.reuseHostUserdata,
+                keepsCurrentSystem = !homeViewModel.session.userSelection.hasSystemPartition(),
                 onClickConfirm = { homeViewModel.onConfirmInstallationSheet() },
                 onClickCancel = { homeViewModel.dismissSheet() },
             )
@@ -258,6 +265,21 @@ fun Home(
                     report = report,
                     onContinue = { homeViewModel.onCompatibilityContinue() },
                     onCancel = { homeViewModel.onCompatibilityCancel() },
+                )
+            }
+        }
+
+        SheetDisplayState.EDIT_PARTITION_TARGET -> {
+            uiState.editingPartition?.let { item ->
+                PartitionTargetSheet(
+                    item = item,
+                    usedPartitions = uiState.installationCard.selectedPartitions
+                        .map { it.partitionName }
+                        .toSet(),
+                    onConfirm = { partitionName ->
+                        homeViewModel.onUpdatePartitionTarget(item.id, partitionName)
+                    },
+                    onDismiss = { homeViewModel.dismissSheet() },
                 )
             }
         }

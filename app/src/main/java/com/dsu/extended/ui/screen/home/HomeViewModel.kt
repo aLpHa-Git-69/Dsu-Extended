@@ -38,7 +38,11 @@ import androidx.core.content.ContextCompat
 import com.dsu.extended.service.DsuInstallService
 import com.dsu.extended.service.InstallStatusBus
 import com.dsu.extended.model.DSUInstallationSource
+import com.dsu.extended.model.DsuPartitionSpec
+import com.dsu.extended.model.SelectedPartitionImage
 import com.dsu.extended.model.Session
+import java.util.Locale
+import java.util.UUID
 import com.dsu.extended.preferences.AppPrefs
 import com.dsu.extended.preparation.InstallationStep
 import com.dsu.extended.preparation.Preparation
@@ -110,15 +114,22 @@ class HomeViewModel @Inject constructor(
     fun resetInstallationCard() {
         setInstallingFlag(false)
         liveUpdateNotifier.cancel()
+        session.userSelection.clearSelection()
         _uiState.update {
             it.copy(
                 installationCard = InstallationCardState(),
                 sheetDisplay = SheetDisplayState.NONE,
+                editingPartition = null,
             )
         }
     }
 
-    fun dismissSheet() = updateSheetState(SheetDisplayState.NONE)
+    fun dismissSheet() = _uiState.update {
+        it.copy(
+            sheetDisplay = SheetDisplayState.NONE,
+            editingPartition = null,
+        )
+    }
 
     // Read by the app widget: while true the widget shows a non-clickable
     // "installing" state so a tap can't relaunch MainActivity mid-install.
@@ -236,6 +247,7 @@ class HomeViewModel @Inject constructor(
 
             updateAdditionalCardState(AdditionalCardState.NONE)
             _uiState.update { it.copy(passedInitialChecks = true) }
+            refreshReuseHostUserdataAvailability()
             AppLogger.i(tag, "Initial checks passed")
         }
     }
@@ -248,6 +260,22 @@ class HomeViewModel @Inject constructor(
 
             disabledStorageCheck = readBoolPref(AppPrefs.DISABLE_STORAGE_CHECK)
             AppLogger.d(tag, "Preference loaded", "name" to AppPrefs.DISABLE_STORAGE_CHECK, "value" to disabledStorageCheck)
+
+            refreshReuseHostUserdataAvailability()
+        }
+    }
+
+    private suspend fun refreshReuseHostUserdataAvailability() {
+        val useBuiltin = readBoolPref(AppPrefs.USE_BUILTIN_INSTALLER)
+        val canReuse = session.isRoot() && useBuiltin
+        if (!canReuse) {
+            session.userSelection.reuseHostUserdata = false
+        }
+        updateUserdataCard { card ->
+            card.copy(
+                canReuseHostUserdata = canReuse,
+                reuseHostUserdata = if (canReuse) card.reuseHostUserdata else false,
+            )
         }
     }
 
@@ -270,7 +298,7 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun obtainSelectedFilename(): String = session.userSelection.selectedFileName
+    fun obtainSelectedFilename(): String = session.userSelection.summaryLabel()
 
     fun onClickCancel() {
         if (compatibilityDecision != null) {
@@ -285,6 +313,8 @@ class HomeViewModel @Inject constructor(
     fun onClickInstall() {
         session.userSelection.setUserDataSize(uiState.value.userDataCard.text)
         session.userSelection.setImageSize(uiState.value.imageSizeCard.text)
+        session.userSelection.reuseHostUserdata =
+            uiState.value.userDataCard.canReuseHostUserdata && uiState.value.userDataCard.reuseHostUserdata
         updateSheetState(SheetDisplayState.CONFIRM_INSTALLATION)
     }
 
@@ -658,6 +688,19 @@ class HomeViewModel @Inject constructor(
     fun onCheckUserdataCard() =
         updateUserdataCard { it.copy(isSelected = !it.isSelected, text = "") }
 
+    fun onToggleReuseHostUserdata() {
+        val next = !uiState.value.userDataCard.reuseHostUserdata
+        session.userSelection.reuseHostUserdata = next
+        updateUserdataCard {
+            it.copy(
+                reuseHostUserdata = next,
+                isSelected = if (next) false else it.isSelected,
+                text = if (next) "" else it.text,
+                isError = false,
+            )
+        }
+    }
+
     fun updateUserdataSize(input: String) {
         val selectedSize = FilenameUtils.getDigits(input)
         val sizeWithSuffix = FilenameUtils.appendToDigitsToString(input, "GB")
@@ -710,7 +753,7 @@ class HomeViewModel @Inject constructor(
 
     fun onFileSelectionResult(uri: Uri) {
         val filename = FilenameUtils.queryName(application.contentResolver, uri)
-        val extension = filename.substringAfterLast(".", "")
+        val extension = filename.substringAfterLast(".", "").lowercase(Locale.ROOT)
         val supportedFiles = arrayListOf("gz", "xz", "img", "gzip")
 
         if (Build.VERSION.SDK_INT > 29) {
@@ -719,22 +762,126 @@ class HomeViewModel @Inject constructor(
         val isFileSupported = supportedFiles.contains(extension)
 
         if (!isFileSupported) {
-            viewModelScope.launch {
-                updateInstallationCard { it.copy(isError = true, isTextFieldEnabled = false) }
-                delay(2000)
-                updateInstallationCard { it.copy(isError = false, isTextFieldEnabled = true) }
+            showUnsupportedFileError()
+            return
+        }
+
+        if (extension == "zip") {
+            session.userSelection.selectedPartitions = emptyList()
+            session.userSelection.selectedFileName = filename
+            session.userSelection.selectedFileUri = uri
+            updateInstallationCard {
+                it.copy(
+                    text = filename,
+                    isTextFieldEnabled = false,
+                    isInstallable = true,
+                    selectedPartitions = emptyList(),
+                    isZipSelected = true,
+                )
             }
             return
         }
 
-        session.userSelection.selectedFileName = filename
-        session.userSelection.selectedFileUri = uri
+        val inferred = DsuPartitionSpec.inferPartitionName(filename)
+        val entry = SelectedPartitionImage(
+            id = UUID.randomUUID().toString(),
+            uri = uri,
+            fileName = filename,
+            partitionName = inferred,
+        )
+        syncSelectedPartitions(listOf(entry))
+    }
+
+    fun onAddPartitionFileResult(uri: Uri) {
+        val filename = FilenameUtils.queryName(application.contentResolver, uri)
+        val extension = filename.substringAfterLast(".", "").lowercase(Locale.ROOT)
+        if (extension !in setOf("gz", "xz", "img", "gzip")) {
+            showUnsupportedFileError()
+            return
+        }
+        val current = uiState.value.installationCard.selectedPartitions
+        val inferred = DsuPartitionSpec.inferPartitionName(filename)
+        val uniquePartition = pickAvailablePartitionName(inferred, current)
+        val entry = SelectedPartitionImage(
+            id = UUID.randomUUID().toString(),
+            uri = uri,
+            fileName = filename,
+            partitionName = uniquePartition,
+        )
+        syncSelectedPartitions(current + entry)
+    }
+
+    fun onRemovePartitionImage(id: String) {
+        val remaining = uiState.value.installationCard.selectedPartitions.filterNot { it.id == id }
+        if (remaining.isEmpty()) {
+            resetInstallationCard()
+        } else {
+            syncSelectedPartitions(remaining)
+        }
+    }
+
+    fun onOpenPartitionTargetEditor(id: String) {
+        val target = uiState.value.installationCard.selectedPartitions.firstOrNull { it.id == id } ?: return
+        _uiState.update {
+            it.copy(
+                editingPartition = target,
+                sheetDisplay = SheetDisplayState.EDIT_PARTITION_TARGET,
+            )
+        }
+    }
+
+    fun onUpdatePartitionTarget(id: String, rawPartitionName: String) {
+        val normalized = DsuPartitionSpec.normalizePartitionName(rawPartitionName)
+        if (!DsuPartitionSpec.isSupportedPartitionName(normalized)) {
+            return
+        }
+        val updated = uiState.value.installationCard.selectedPartitions.map { item ->
+            if (item.id == id) item.copy(partitionName = normalized) else item
+        }
+        syncSelectedPartitions(updated)
+        dismissSheet()
+    }
+
+    private fun pickAvailablePartitionName(
+        preferred: String,
+        existing: List<SelectedPartitionImage>,
+    ): String {
+        val used = existing.map { it.partitionName }.toSet()
+        if (preferred !in used) return preferred
+        return DsuPartitionSpec.KNOWN_PARTITIONS.firstOrNull { it !in used } ?: preferred
+    }
+
+    private fun syncSelectedPartitions(partitions: List<SelectedPartitionImage>) {
+        session.userSelection.selectedPartitions = partitions
+        val first = partitions.firstOrNull()
+        session.userSelection.selectedFileName = first?.fileName.orEmpty()
+        session.userSelection.selectedFileUri = first?.uri ?: Uri.EMPTY
+        val summaryText = when (partitions.size) {
+            0 -> ""
+            1 -> partitions.first().fileName
+            else -> "${partitions.size} partitions (${partitions.joinToString(", ") { "/${it.partitionName}" }})"
+        }
         updateInstallationCard {
             it.copy(
-                text = filename,
-                isTextFieldEnabled = false,
-                isInstallable = true,
+                text = summaryText,
+                isTextFieldEnabled = partitions.isEmpty(),
+                isInstallable = partitions.isNotEmpty(),
+                selectedPartitions = partitions,
+                isZipSelected = false,
             )
+        }
+    }
+
+    private fun showUnsupportedFileError() {
+        viewModelScope.launch {
+            updateInstallationCard { it.copy(isError = true, isTextFieldEnabled = false) }
+            delay(2000)
+            updateInstallationCard {
+                it.copy(
+                    isError = false,
+                    isTextFieldEnabled = it.selectedPartitions.isEmpty() && !it.isZipSelected,
+                )
+            }
         }
     }
 

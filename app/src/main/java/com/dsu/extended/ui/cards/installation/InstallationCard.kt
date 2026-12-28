@@ -29,6 +29,9 @@ fun InstallationCard(
     onClickRebootToDynOS: () -> Unit,
     onClickOpenLogsTab: () -> Unit,
     onSelectFileSuccess: (Uri) -> Unit,
+    onAddPartitionFileSuccess: (Uri) -> Unit,
+    onClickEditPartition: (String) -> Unit,
+    onClickRemovePartition: (String) -> Unit,
     onClickViewLogs: () -> Unit,
     onClickViewCommands: () -> Unit,
 ) {
@@ -44,8 +47,23 @@ fun InstallationCard(
     chooseFile.putExtra(Intent.EXTRA_MIME_TYPES, mimetypes)
     chooseFile = Intent.createChooser(chooseFile, "")
 
+    var choosePartitionFile = Intent(Intent.ACTION_OPEN_DOCUMENT)
+    choosePartitionFile.type = "*/*"
+    val partitionMimeTypes = arrayOf(
+        "application/gzip",
+        "application/x-gzip",
+        "application/x-xz",
+        "application/octet-stream",
+    )
+    choosePartitionFile.putExtra(Intent.EXTRA_MIME_TYPES, partitionMimeTypes)
+    choosePartitionFile = Intent.createChooser(choosePartitionFile, "")
+
     val launcherSelectFile = launcherAcResult {
         onSelectFileSuccess(it)
+    }
+
+    val launcherAddPartitionFile = launcherAcResult {
+        onAddPartitionFileSuccess(it)
     }
 
     val textFieldInteraction = remember { MutableInteractionSource() }
@@ -64,6 +82,9 @@ fun InstallationCard(
             textFieldInteraction = textFieldInteraction,
             onClickClear = onClickClear,
             onClickInstall = onClickInstall,
+            onClickAddPartition = { launcherAddPartitionFile.launch(choosePartitionFile) },
+            onClickEditPartition = onClickEditPartition,
+            onClickRemovePartition = onClickRemovePartition,
             onClickRetryInstallation = onClickRetryInstallation,
             onClickUnmountSdCardAndRetry = onClickUnmountSdCardAndRetry,
             onClickSetSeLinuxPermissive = onClickSetSeLinuxPermissive,

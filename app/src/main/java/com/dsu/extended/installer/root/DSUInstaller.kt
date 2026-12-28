@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import com.dsu.extended.compat.SparseStream
 import com.dsu.extended.model.DSUInstallationSource
+import com.dsu.extended.model.DsuPartitionSpec
 import com.dsu.extended.model.ImagePartition
 import com.dsu.extended.model.Type
 import com.dsu.extended.preparation.InstallationStep
@@ -46,6 +47,7 @@ class DSUInstaller(
     private val userdataSize: Long,
     private val dsuInstallation: DSUInstallationSource,
     private var installationJob: Job = Job(),
+    private val installUserdata: Boolean = true,
     private val onInstallationError: (error: InstallationStep, errorInfo: String) -> Unit,
     private val onInstallationProgressUpdate: (progress: Float, partition: String) -> Unit,
     private val onCreatePartition: (partition: String) -> Unit,
@@ -73,21 +75,11 @@ class DSUInstaller(
         }
     }
 
-    private val unsupportedPartitions: Set<String> = setOf(
-        "vbmeta",
-        "boot",
-        "userdata",
-        "dtbo",
-        "super_empty",
-        "system_other",
-        "scratch",
-    )
-
     private var lastPublishedPartition: String = ""
     private var lastPublishedProgress: Float = -1f
 
     private fun isPartitionSupported(partitionName: String): Boolean =
-        partitionName !in unsupportedPartitions
+        DsuPartitionSpec.isSupportedPartitionName(partitionName)
 
     private fun getFdDup(sharedMemory: SharedMemory): ParcelFileDescriptor {
         return HiddenApiBypass.invoke(
@@ -285,6 +277,7 @@ class DSUInstaller(
     }
 
     private fun installStreamingZipUpdate(inputStream: InputStream): Boolean {
+        var installedCount = 0
         ZipInputStream(BufferedInputStream(inputStream, Constants.STREAM_BUFFER_BYTES)).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
@@ -292,6 +285,9 @@ class DSUInstaller(
                 try {
                     if (shouldInstallEntry(fileName)) {
                         installImageFromAnEntry(entry, zis)
+                        if (!installationJob.isCancelled) {
+                            installedCount++
+                        }
                     } else {
                         AppLogger.d(tag, "Entry skipped", "fileName" to fileName)
                     }
@@ -302,6 +298,14 @@ class DSUInstaller(
                     break
                 }
             }
+        }
+        if (installedCount == 0 && !installationJob.isCancelled) {
+            onInstallationError(
+                InstallationStep.ERROR,
+                "No supported DSU partition images found in package",
+            )
+            installationJob.cancel()
+            return false
         }
         return true
     }
@@ -351,9 +355,13 @@ class DSUInstaller(
             return
         }
         installSessionStarted = true
-        installWritablePartition("userdata", userdataSize)
-        if (installationJob.isCancelled) {
-            return
+        if (installUserdata) {
+            installWritablePartition("userdata", userdataSize)
+            if (installationJob.isCancelled) {
+                return
+            }
+        } else {
+            AppLogger.w(tag, "Skipping userdata partition creation; DSU will reuse host /data")
         }
         when (dsuInstallation.type) {
             Type.SINGLE_SYSTEM_IMAGE -> {
@@ -402,13 +410,27 @@ class DSUInstaller(
     }
 
     private fun installImages(images: List<ImagePartition>) {
+        var installedCount = 0
         for (image in images) {
             if (installationJob.isCancelled) {
                 break
             }
-            if (isPartitionSupported(image.partitionName)) {
-                installImage(image.partitionName, image.fileSize, image.uri)
+            val normalized = DsuPartitionSpec.normalizePartitionName(image.partitionName)
+            if (isPartitionSupported(normalized)) {
+                installImage(normalized, image.fileSize, image.uri)
+                if (!installationJob.isCancelled) {
+                    installedCount++
+                }
+            } else {
+                AppLogger.w(tag, "Skipping unsupported partition", "partition" to image.partitionName)
             }
+        }
+        if (installedCount == 0 && !installationJob.isCancelled) {
+            onInstallationError(
+                InstallationStep.ERROR,
+                "No supported DSU partition images selected",
+            )
+            installationJob.cancel()
         }
     }
 

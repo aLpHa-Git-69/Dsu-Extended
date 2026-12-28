@@ -98,6 +98,7 @@ class DsuInstallService : Service() {
                     userdataSize = session.userSelection.userSelectedUserdata,
                     dsuInstallation = session.dsuInstallation,
                     installationJob = coroutineContext[Job]!!,
+                    installUserdata = !session.userSelection.reuseHostUserdata,
                     onInstallationError = { step, text ->
                         terminal = Terminal.Error(step, text)
                         notifier.showError(text)

@@ -2,6 +2,7 @@ package com.dsu.extended.compat
 
 import java.util.Locale
 import kotlin.math.max
+import com.dsu.extended.model.DsuPartitionSpec
 
 /**
  * Turns [GsiFacts] plus [DeviceProfile] into a transparent compatibility report.
@@ -21,17 +22,29 @@ class GsiCompatibilityEvaluator {
     ): GsiCompatibilityReport {
         val findings = mutableListOf<CompatibilityFinding>()
         val rawSize = facts.effectiveRawSize
-        val requiredStorage = if (rawSize > 0L) requiredStorage(rawSize, userdataBytes) else 0L
+        val effectiveUserdataBytes = if (facts.reuseHostUserdata) 0L else userdataBytes
+        val requiredStorage = if (rawSize > 0L) requiredStorage(rawSize, effectiveUserdataBytes) else 0L
 
         evaluateDevice(device, findings)
         evaluateStructure(facts, rawSize, findings)
+        if (!facts.isSystemIncluded && facts.targetPartitions.isNotEmpty()) {
+            findings += info(
+                CompatibilityCode.PARTIAL_DSU_PARTITIONS,
+                facts.targetPartitions.joinToString(", ") { "/$it" },
+            )
+        }
         evaluateAndroidVersion(facts, device, findings)
         evaluateAbi(facts, device, findings)
         evaluateVndk(facts, device, findings)
         evaluateStorage(device, requiredStorage, rawSize, findings)
         evaluateExtras(facts, device, findings)
 
+        if (facts.reuseHostUserdata) {
+            findings += warning(CompatibilityCode.REUSING_HOST_USERDATA)
+        }
+
         val storageStatus = when {
+            facts.reuseHostUserdata -> DataSafety.LIMITED
             requiredStorage <= 0L || device.freeDataBytes < 0L -> DataSafety.UNKNOWN
             findings.any {
                 it.code == CompatibilityCode.STORAGE_LOW || it.code == CompatibilityCode.STORAGE_GSID_THRESHOLD
@@ -40,7 +53,7 @@ class GsiCompatibilityEvaluator {
         }
         when (storageStatus) {
             DataSafety.UNKNOWN -> Unit
-            DataSafety.LIMITED -> findings += info(CompatibilityCode.DATA_LIMITED)
+            DataSafety.LIMITED -> if (!facts.reuseHostUserdata) findings += info(CompatibilityCode.DATA_LIMITED)
             DataSafety.SAFE -> findings += info(CompatibilityCode.DATA_SAFE)
         }
 
@@ -127,13 +140,18 @@ class GsiCompatibilityEvaluator {
             findings += blocker(CompatibilityCode.IMAGE_BOOT)
             return
         }
-        if (facts.container == ImageContainer.ZIP && facts.zipImages.none { it.substringAfterLast('/') == "system.img" }) {
-            findings += if (facts.scanComplete) {
-                blocker(CompatibilityCode.ZIP_NO_SYSTEM_IMAGE)
-            } else {
-                warning(CompatibilityCode.IMAGE_SCAN_INCOMPLETE)
+        if (facts.container == ImageContainer.ZIP) {
+            val supportedZipEntries = facts.zipImages.filter { entry ->
+                DsuPartitionSpec.isSupportedPartitionName(entry.substringAfterLast('/'))
             }
-            return
+            if (supportedZipEntries.isEmpty()) {
+                findings += if (facts.scanComplete) {
+                    blocker(CompatibilityCode.ZIP_NO_SUPPORTED_IMAGES)
+                } else {
+                    warning(CompatibilityCode.IMAGE_SCAN_INCOMPLETE)
+                }
+                return
+            }
         }
         if (rawSize <= 0L) {
             if (facts.scanComplete) {
@@ -188,6 +206,9 @@ class GsiCompatibilityEvaluator {
     ) {
         val sdk = facts.sdk
         if (sdk == null) {
+            if (!facts.isSystemIncluded) {
+                return
+            }
             findings += warning(
                 if (facts.props.isEmpty()) {
                     CompatibilityCode.IMAGE_PROPS_UNAVAILABLE
@@ -285,6 +306,9 @@ class GsiCompatibilityEvaluator {
     ) {
         val abi = facts.abi
         if (abi == null) {
+            if (!facts.isSystemIncluded) {
+                return
+            }
             findings += warning(CompatibilityCode.ABI_UNKNOWN)
             return
         }
@@ -425,6 +449,7 @@ class GsiCompatibilityEvaluator {
             CompatibilityCode.IMAGE_EMPTY,
             CompatibilityCode.IMAGE_FORMAT_UNKNOWN,
             CompatibilityCode.ZIP_NO_SYSTEM_IMAGE,
+            CompatibilityCode.ZIP_NO_SUPPORTED_IMAGES,
             CompatibilityCode.ABI_MISMATCH,
         )
     }

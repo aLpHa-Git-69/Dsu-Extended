@@ -85,7 +85,10 @@ enum class CompatibilityCode {
     IMAGE_READ_ERROR,
     IMAGE_SCAN_INCOMPLETE,
     ZIP_NO_SYSTEM_IMAGE,
+    ZIP_NO_SUPPORTED_IMAGES,
     ZIP_MULTIPLE_PARTITIONS,
+    PARTIAL_DSU_PARTITIONS,
+    REUSING_HOST_USERDATA,
 
     STORAGE_LOW,
     STORAGE_GSID_THRESHOLD,
@@ -107,6 +110,8 @@ data class GsiFacts(
     val declaredRawSizeBytes: Long = 0L,
     val props: Map<String, String> = emptyMap(),
     val zipImages: List<String> = emptyList(),
+    val targetPartitions: List<String> = listOf("system"),
+    val reuseHostUserdata: Boolean = false,
     val hasGpt: Boolean = false,
     val hasSuper: Boolean = false,
     val hasBootMagic: Boolean = false,
@@ -115,6 +120,9 @@ data class GsiFacts(
     val sizeMismatch: Boolean = false,
     val error: String? = null,
 ) {
+    val isSystemIncluded: Boolean
+        get() = targetPartitions.isEmpty() || targetPartitions.any { it.equals("system", ignoreCase = true) }
+
     val effectiveRawSize: Long
         get() = rawSizeBytes.takeIf { it > 0L } ?: declaredRawSizeBytes
 

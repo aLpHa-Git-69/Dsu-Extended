@@ -13,6 +13,13 @@ open class ImagePartition(
     var fileSize: Long = DSUConstants.DEFAULT_IMAGE_SIZE,
 )
 
+data class SelectedPartitionImage(
+    val id: String,
+    val uri: Uri,
+    val fileName: String,
+    val partitionName: String,
+)
+
 enum class Type {
     NONE, SINGLE_SYSTEM_IMAGE, DSU_PACKAGE, URL, MULTIPLE_IMAGES
 }

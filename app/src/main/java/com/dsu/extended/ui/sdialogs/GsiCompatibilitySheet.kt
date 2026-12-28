@@ -179,10 +179,11 @@ private fun SafetyCard(report: GsiCompatibilityReport) {
             Column {
                 Text(
                     text = stringResource(
-                        id = when (report.dataSafety) {
-                            DataSafety.SAFE -> R.string.compat_data_safe_title
-                            DataSafety.LIMITED -> R.string.compat_data_limited_title
-                            DataSafety.UNKNOWN -> R.string.compat_data_unknown_title
+                        id = when {
+                            report.facts.reuseHostUserdata -> R.string.compat_data_reused_title
+                            report.dataSafety == DataSafety.SAFE -> R.string.compat_data_safe_title
+                            report.dataSafety == DataSafety.LIMITED -> R.string.compat_data_limited_title
+                            else -> R.string.compat_data_unknown_title
                         },
                     ),
                     style = MaterialTheme.typography.titleSmall,
@@ -191,10 +192,11 @@ private fun SafetyCard(report: GsiCompatibilityReport) {
                 )
                 Text(
                     text = stringResource(
-                        id = when (report.dataSafety) {
-                            DataSafety.SAFE -> R.string.compat_data_safe_body
-                            DataSafety.LIMITED -> R.string.compat_data_limited_body
-                            DataSafety.UNKNOWN -> R.string.compat_data_unknown_body
+                        id = when {
+                            report.facts.reuseHostUserdata -> R.string.compat_data_reused_body
+                            report.dataSafety == DataSafety.SAFE -> R.string.compat_data_safe_body
+                            report.dataSafety == DataSafety.LIMITED -> R.string.compat_data_limited_body
+                            else -> R.string.compat_data_unknown_body
                         },
                     ),
                     style = MaterialTheme.typography.bodySmall,
