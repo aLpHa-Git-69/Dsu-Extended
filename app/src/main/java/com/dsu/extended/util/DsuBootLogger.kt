@@ -99,7 +99,7 @@ object DsuBootLogger {
 
     /**
      * Captures full raw pstore, last_kmsg, bootreason, DSU metadata, and any
-     * persistent `/metadata/gsi/dsu_boot_logs/*` files right now, runs the
+     * persistent files under `/metadata/gsi/dsu_boot_logs/` right now, runs the
      * crash/stage analyzer, and stores the report under [StoredLogType.BOOT].
      */
     fun captureBootLogsNow(
