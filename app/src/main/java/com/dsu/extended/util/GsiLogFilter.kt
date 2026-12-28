@@ -80,6 +80,16 @@ object GsiLogFilter {
         "scsi",
         "blk_update_request",
         "i/o error",
+        "apexd:",
+        "updatable_crashing",
+        "is crashing",
+        "fatal signal",
+        "fatal exception",
+        "abort message",
+        "surfaceflinger",
+        "zygote",
+        "system_server",
+        "reboot: restarting",
     )
 
     private val threadTimeTag = Regex(

@@ -5,6 +5,7 @@ import android.os.PowerManager
 import com.dsu.extended.IPrivilegedService
 import com.dsu.extended.service.PrivilegedProvider
 import com.dsu.extended.util.AppLogger
+import com.dsu.extended.util.DsuBootLogger
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -20,7 +21,11 @@ internal object DsuRebootManager {
         FAILED,
     }
 
-    suspend fun rebootToDsu(context: Context, riskConfirmed: Boolean = false): Result =
+    suspend fun rebootToDsu(
+        context: Context,
+        riskConfirmed: Boolean = false,
+        enableBootLogger: Boolean = true,
+    ): Result =
         withContext(Dispatchers.IO) {
             val service = PrivilegedProvider.connection.SERVICE
             val root = runCatching { Shell.getShell().isRoot }.getOrDefault(false)
@@ -43,6 +48,16 @@ internal object DsuRebootManager {
                 if (!riskConfirmed) armedMode.warning()?.let { return@withContext it }
 
                 ensureActive()
+                if (root || service != null) {
+                    runCatching {
+                        DsuBootLogger.prepareBeforeDsuReboot(
+                            service = service,
+                            enableInDsuRecorder = enableBootLogger,
+                        )
+                    }.onFailure {
+                        AppLogger.w(TAG, "Failed to prepare DSU boot logger", "error" to (it.message ?: "unknown"))
+                    }
+                }
                 rebootRequested = requestReboot(context, root)
                 if (rebootRequested) Result.REQUESTED else Result.FAILED
             } finally {

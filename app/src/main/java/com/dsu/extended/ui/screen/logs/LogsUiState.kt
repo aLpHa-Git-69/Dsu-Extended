@@ -4,6 +4,7 @@ import com.dsu.extended.util.StoredLogEntry
 
 enum class LogsTypeFilter {
     ALL,
+    BOOT,
     INSTALLATION,
     AUTO_MODE,
     GSI,
@@ -22,6 +23,7 @@ data class LogsUiState(
     val typeFilter: LogsTypeFilter = LogsTypeFilter.ALL,
     val dateFilter: LogsDateFilter = LogsDateFilter.ALL,
     val isBusy: Boolean = false,
+    val bootLoggerEnabled: Boolean = true,
     val selectedLogPath: String = "",
     val selectedLogTitle: String = "",
     val selectedLogContent: String = "",

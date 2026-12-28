@@ -20,4 +20,5 @@ object AppPrefs {
     const val INSTALLATION_IN_PROGRESS = "installation_in_progress"
     const val DSU_INSTALLED = "dsu_installed"
     const val DSU_RUNNING = "dsu_running"
+    const val ENABLE_DSU_BOOT_LOGGER = "enable_dsu_boot_logger"
 }

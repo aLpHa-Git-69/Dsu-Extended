@@ -34,6 +34,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -162,6 +163,66 @@ private fun ExpressiveLogsContent(
     onShare: (String) -> Unit,
 ) {
     CardBox(
+        cardTitle = stringResource(id = R.string.logs_boot_crash_title),
+        addPadding = true,
+    ) {
+        Text(
+            text = stringResource(id = R.string.logs_boot_crash_description),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.padding(top = 8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(id = R.string.logs_boot_logger_toggle_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(id = R.string.logs_boot_logger_toggle_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(modifier = Modifier.size(8.dp))
+            Switch(
+                checked = uiState.bootLoggerEnabled,
+                onCheckedChange = { logsViewModel.toggleBootLogger(it) },
+                enabled = !uiState.isBusy,
+            )
+        }
+        Spacer(modifier = Modifier.padding(top = 10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (uiState.isBusy) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(18.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.size(8.dp))
+            }
+            PrimaryButton(
+                text =
+                if (uiState.isBusy) {
+                    stringResource(id = R.string.logs_boot_capturing)
+                } else {
+                    stringResource(id = R.string.logs_boot_capture_button)
+                },
+                onClick = { logsViewModel.capturePreviousBootLogs() },
+                isEnabled = !uiState.isBusy,
+            )
+        }
+    }
+
+    CardBox(
         cardTitle = stringResource(id = R.string.logs_cat_title),
         addPadding = true,
     ) {
@@ -205,6 +266,7 @@ private fun ExpressiveLogsContent(
             title = stringResource(id = R.string.logs_filter_type),
             options = listOf(
                 LogsTypeFilter.ALL to stringResource(id = R.string.logs_filter_type_all),
+                LogsTypeFilter.BOOT to stringResource(id = R.string.logs_type_boot),
                 LogsTypeFilter.INSTALLATION to stringResource(id = R.string.logs_filter_type_installation),
                 LogsTypeFilter.AUTO_MODE to stringResource(id = R.string.logs_filter_type_auto),
                 LogsTypeFilter.GSI to stringResource(id = R.string.logs_filter_type_gsi),

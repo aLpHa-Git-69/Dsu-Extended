@@ -643,4 +643,23 @@
     <string name="partitions_add_name_label">Backing image name</string>
     <string name="partitions_add_gsi_hint">Android first_stage_mount only mounts backing images ending with _gsi (for example vendor_gsi for /vendor).</string>
     <string name="partitions_add_missing_gsi_warning">Name does not end with _gsi — Android DSU will ignore this image at boot unless it ends with _gsi.</string>
+
+    <!-- Persistent DSU boot crash & hang logging -->
+    <string name="logs_boot_crash_title">DSU boot crash &amp; hang logs</string>
+    <string name="logs_boot_crash_description">Automatically captures raw pstore (ramoops), last_kmsg, boot reason, and persistent in-DSU logcat/dmesg when you return to the main system after a stuck splash, bootloop, fastboot, or recovery boot.</string>
+    <string name="logs_boot_logger_toggle_title">Record DSU boot logcat &amp; dmesg</string>
+    <string name="logs_boot_logger_toggle_subtitle">Saves early-boot logs to /metadata during DSU boot (writable ext4 DSU images, Root only)</string>
+    <string name="logs_boot_capture_button">Capture previous boot logs</string>
+    <string name="logs_boot_capturing">Capturing boot logs…</string>
+    <string name="logs_status_boot_saved">Previous DSU boot log saved</string>
+    <string name="logs_status_boot_auto_saved">Auto-captured previous DSU boot log</string>
+    <string name="logs_status_boot_failed">Boot log capture failed: %1$s</string>
+    <string name="boot_log_title_completed">DSU Boot Log (booted)</string>
+    <string name="boot_log_title_second_screen">DSU Crash (2nd screen / bootanim)</string>
+    <string name="boot_log_title_first_screen">DSU Crash (1st screen / early boot)</string>
+    <string name="boot_log_title_fastboot_recovery">DSU Redirect (fastboot / recovery)</string>
+    <string name="boot_log_title_generic">DSU Previous Boot Log</string>
+    <string name="boot_log_channel_name">DSU boot crash logs</string>
+    <string name="boot_log_channel_description">Notifications when logs from a previous DSU boot are automatically captured</string>
+    <string name="boot_log_notification_fallback">Tap to open Dsu Extended and inspect the captured boot logs.</string>
 </resources>

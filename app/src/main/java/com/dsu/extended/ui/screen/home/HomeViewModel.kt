@@ -603,7 +603,12 @@ class HomeViewModel @Inject constructor(
     private fun requestDsuReboot(riskConfirmed: Boolean) {
         _uiState.update { it.copy(bootConfirmation = null, bootInProgress = true, bootFailed = false) }
         viewModelScope.launch {
-            val result = DsuRebootManager.rebootToDsu(application, riskConfirmed)
+            val enableBootLogger = readBoolPref(AppPrefs.ENABLE_DSU_BOOT_LOGGER, default = true)
+            val result = DsuRebootManager.rebootToDsu(
+                context = application,
+                riskConfirmed = riskConfirmed,
+                enableBootLogger = enableBootLogger,
+            )
             _uiState.update {
                 when (result) {
                     DsuRebootManager.Result.REQUESTED -> it

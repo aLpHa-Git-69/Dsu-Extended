@@ -32,6 +32,7 @@ import com.dsu.extended.IPrivilegedService
 import com.dsu.extended.core.DsuBootMode
 import com.dsu.extended.model.DsuFileEntry
 import com.dsu.extended.model.DsuSystemMetadata
+import com.dsu.extended.util.DsuBootLogger
 import com.dsu.extended.util.PartitionResult
 
 class PrivilegedService : IPrivilegedService.Stub() {
@@ -284,6 +285,38 @@ class PrivilegedService : IPrivilegedService.Stub() {
     }
 
     override fun getDsuBootMode(): String = DsuBootMode.readMetadata().name
+
+    override fun injectDsuBootLogger(): String {
+        return runCatching {
+            synchronized(inspectorLock) { teardownInspectorMount() }
+            val gsi = requiresGsiService()
+            val prefixes = getImagePrefixes()
+            for (prefix in prefixes) {
+                val imageService = runCatching { gsi.openImageService(prefix) }.getOrNull() ?: continue
+                val targetName = listOf("vendor_gsi", "system_gsi").firstOrNull {
+                    runCatching { imageService.backingImageExists(it) }.getOrDefault(false)
+                } ?: continue
+                if (imageService.isImageMapped(targetName)) {
+                    runCatching { imageService.unmapImageDevice(targetName) }
+                }
+                val mapped = MappedImage()
+                imageService.mapImageDevice(targetName, PartitionResult.MAP_TIMEOUT_MS, mapped)
+                try {
+                    val devPath = mapped.path
+                    if (devPath.isNullOrBlank()) {
+                        return@runCatching "skipped_empty_mapped_path"
+                    }
+                    return@runCatching DsuBootLogger.injectIntoMappedDevice(devPath, targetName)
+                } finally {
+                    runCatching { imageService.unmapImageDevice(targetName) }
+                }
+            }
+            "skipped_no_dsu_backing_image"
+        }.getOrElse { e ->
+            Log.w(BuildConfig.APPLICATION_ID, "injectDsuBootLogger failed", e)
+            "error_${e.javaClass.simpleName}"
+        }
+    }
 
     // REQUIRES MANAGE_DYNAMIC_SYSTEM
     override fun setEnable(enable: Boolean, oneShot: Boolean): Boolean {

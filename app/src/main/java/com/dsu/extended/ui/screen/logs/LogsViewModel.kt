@@ -1,7 +1,8 @@
 package com.dsu.extended.ui.screen.logs
 
 import android.app.Application
-import androidx.lifecycle.ViewModel
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.Calendar
@@ -13,27 +14,53 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import com.dsu.extended.R
+import com.dsu.extended.core.BaseViewModel
+import com.dsu.extended.preferences.AppPrefs
+import com.dsu.extended.util.DsuBootLogger
 import com.dsu.extended.util.LogsStore
-import com.dsu.extended.util.StoredLogEntry
 import com.dsu.extended.util.StoredLogType
 
 @HiltViewModel
 class LogsViewModel @Inject constructor(
     private val application: Application,
-) : ViewModel() {
+    override val dataStore: DataStore<Preferences>,
+) : BaseViewModel(dataStore) {
 
     private val _uiState = MutableStateFlow(LogsUiState())
     val uiState: StateFlow<LogsUiState> = _uiState.asStateFlow()
 
     init {
+        loadPreferences()
         refreshLogs()
+    }
+
+    private fun loadPreferences() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val enabled = readBoolPref(AppPrefs.ENABLE_DSU_BOOT_LOGGER, default = true)
+            _uiState.update { it.copy(bootLoggerEnabled = enabled) }
+        }
+    }
+
+    fun toggleBootLogger(enabled: Boolean) {
+        _uiState.update { it.copy(bootLoggerEnabled = enabled) }
+        viewModelScope.launch(Dispatchers.IO) {
+            updateBoolPref(AppPrefs.ENABLE_DSU_BOOT_LOGGER, enabled)
+        }
     }
 
     fun refreshLogs() {
         viewModelScope.launch(Dispatchers.IO) {
+            val autoCaptured = runCatching { DsuBootLogger.collectIfPending(application) }.getOrNull()
             val logs = LogsStore.listLogs(application)
             _uiState.update { state ->
-                state.copy(allLogs = logs).applyFilters()
+                state.copy(
+                    allLogs = logs,
+                    statusMessage = if (autoCaptured != null) {
+                        application.getString(R.string.logs_status_boot_auto_saved)
+                    } else {
+                        state.statusMessage
+                    },
+                ).applyFilters()
             }
         }
     }
@@ -132,6 +159,30 @@ class LogsViewModel @Inject constructor(
         }
     }
 
+    fun capturePreviousBootLogs() {
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isBusy = true) }
+            val result = DsuBootLogger.captureBootLogsNow(application, clearPending = true)
+            val message =
+                if (result.isSuccess) {
+                    application.getString(R.string.logs_status_boot_saved)
+                } else {
+                    application.getString(
+                        R.string.logs_status_boot_failed,
+                        result.exceptionOrNull()?.message ?: "unknown",
+                    )
+                }
+            val logs = LogsStore.listLogs(application)
+            _uiState.update {
+                it.copy(
+                    allLogs = logs,
+                    isBusy = false,
+                    statusMessage = message,
+                ).applyFilters()
+            }
+        }
+    }
+
     fun captureGsiLogs() {
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isBusy = true) }
@@ -164,10 +215,11 @@ class LogsViewModel @Inject constructor(
         val typeFiltered =
             when (typeFilter) {
                 LogsTypeFilter.ALL -> allLogs
+                LogsTypeFilter.BOOT -> allLogs.filter { it.type == StoredLogType.BOOT }
                 LogsTypeFilter.INSTALLATION -> allLogs.filter { it.type == StoredLogType.INSTALLATION }
                 LogsTypeFilter.AUTO_MODE -> allLogs.filter { it.type == StoredLogType.AUTO_MODE }
                 LogsTypeFilter.GSI -> allLogs.filter { it.type == StoredLogType.GSI }
-                LogsTypeFilter.CAT -> allLogs.filter { it.type == StoredLogType.CAT || it.type == StoredLogType.BOOT }
+                LogsTypeFilter.CAT -> allLogs.filter { it.type == StoredLogType.CAT }
             }
         val startOfToday = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)

@@ -59,4 +59,5 @@ interface IPrivilegedService {
             in ParcelFileDescriptor outputFd, @nullable IPartitionTransferListener listener) = 4024;
 
     String getDsuBootMode() = 4025;
+    String injectDsuBootLogger() = 4026;
 }

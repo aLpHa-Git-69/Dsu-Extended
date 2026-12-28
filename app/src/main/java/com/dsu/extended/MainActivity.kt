@@ -57,6 +57,7 @@ import com.dsu.extended.ui.theme.DsuExtendedTheme
 import com.dsu.extended.ui.theme.ThemeMode
 import com.dsu.extended.util.AppLogger
 import com.dsu.extended.util.DataStoreUtils
+import com.dsu.extended.util.DsuBootLogger
 import com.dsu.extended.util.OperationMode
 import com.dsu.extended.util.OperationModeUtils
 import com.dsu.extended.util.PreferredPrivilegedMode
@@ -492,6 +493,9 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
             lifecycleScope.launch {
                 setupSessionOperationMode()
                 setupService()
+            }
+            lifecycleScope.launch(Dispatchers.IO) {
+                runCatching { DsuBootLogger.collectIfPending(applicationContext) }
             }
         }
         requestNotificationPermissionIfNeeded()
